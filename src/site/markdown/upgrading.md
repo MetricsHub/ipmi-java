@@ -29,6 +29,9 @@ unchanged.
 * `sel().last()` returns the last entry of the System Event Log with one Get SEL Entry of record
   `FFFFh`, empty for an empty log: a cursor for `since(entry)` without reading the whole log
   ([Polling for new entries](system-event-log.html#polling-for-new-entries)).
+* The command-line client has `sel time` (`ipmitool sel time get`): the clock of the BMC in UTC,
+  the local time and the offset between them, `not set` for a clock that was never set
+  ([`sel time`](cli.html#sel-time)).
 
 ## Upgrading from 2.2.00 to 2.2.01
 

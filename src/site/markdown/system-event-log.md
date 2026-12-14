@@ -245,6 +245,7 @@ UTC exactly as the timestamps of the entries are, with Get SEL Time UTC Offset (
 and `D5h` meaning UTC, any other refusal throwing `IpmiCompletionCodeException`). It is empty
 when the clock of the BMC counts the seconds since its initialization (up to `20000000h`, IPMI
 2.0 section 37.1), as a clock that was never set does, or the time is unspecified (`FFFFFFFFh`).
+The command-line client prints it with [`sel time`](cli.html#sel-time).
 
 ```java
 Optional<Instant> selTime = bmc.selTime(); // Get SEL Time, Get SEL Time UTC Offset
@@ -406,3 +407,6 @@ ID     Time                  Type                    Sensor  Event              
 
 (The first entries of a Dell iDRAC.) Each entry is printed as it is read. See
 [`sel`](cli.html#sel) in the manual of the command-line client: `--since <id>` and `--json`.
+[`sel time`](cli.html#sel-time) prints the clock of the BMC with `selTime()`, and its offset from
+the local clock: the error of the times `sel` prints when the BMC keeps local time without saying
+so.

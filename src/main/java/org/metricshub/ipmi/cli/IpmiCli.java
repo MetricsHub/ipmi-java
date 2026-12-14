@@ -954,6 +954,10 @@ public final class IpmiCli {
 	}
 
 	private static int sel(CliArguments arguments, IpmiClient client, PrintStream out, PrintStream err) {
+		if (arguments.selTime()) {
+			selTime(arguments, client, out, err);
+			return 0;
+		}
 		SelRequest request = client.sel();
 		if (arguments.since() >= 0) {
 			request.since(arguments.since());
@@ -973,6 +977,38 @@ public final class IpmiCli {
 			return null;
 		});
 		return 0;
+	}
+
+	/**
+	 * Prints the clock of the BMC in UTC (selTime()), the local time at the middle of the request, and the offset of
+	 * the BMC clock from the local one, in whole seconds as the BMC counts them.
+	 */
+	private static void selTime(CliArguments arguments, IpmiClient client, PrintStream out, PrintStream err) {
+		long before = System.currentTimeMillis();
+		Optional<Instant> time = timed(arguments, err, "SEL time", client::selTime);
+		Instant local = Instant.ofEpochMilli((before + System.currentTimeMillis()) / 2);
+		Long offset = time.isPresent() ? Math.round((time.get().toEpochMilli() - local.toEpochMilli()) / 1000.0) : null;
+		Instant localSeconds = Instant.ofEpochSecond(Math.round(local.toEpochMilli() / 1000.0));
+		if (arguments.json()) {
+			Map<String, Object> fields = new LinkedHashMap<String, Object>();
+			time.ifPresent(t -> fields.put("time", t.toString()));
+			fields.put("localTime", localSeconds.toString());
+			if (offset != null) {
+				fields.put("offsetSeconds", offset);
+			}
+			JsonLinesWriter.write(fields, out);
+			return;
+		}
+		line(out, "", LABEL_WIDTH, "BMC time", time.map(Instant::toString).orElse("not set"));
+		line(out, "", LABEL_WIDTH, "Local time", localSeconds.toString());
+		if (offset != null) {
+			line(
+					out,
+					"",
+					LABEL_WIDTH,
+					"Offset",
+					offset == 0 ? "0 s" : String.format("%+d s (BMC %s)", offset, offset > 0 ? "ahead" : "behind"));
+		}
 	}
 
 	private static String[] selRow(SelEntry entry) {
@@ -1486,7 +1522,7 @@ public final class IpmiCli {
 				+ "<subcommand> [arguments]:\n" + "  info [--json]\n" + "  chassis [--json]\n"
 				+ "  power status | on | off | cycle | reset | soft | diag\n" + "  identify [<seconds> | force | off]\n"
 				+ "  sensors [--type <type>,...] [--name <glob>,...] [--long] [--json]\n" + "  fru [<id>...] [--json]\n"
-				+ "  sel [--since <id>] [--json]\n" + "  sol [--escape <char> | --no-escape]\n"
+				+ "  sel [--since <id>] [--json]\n" + "  sel time [--json]\n" + "  sol [--escape <char> | --no-escape]\n"
 				+ "  raw <netfn> <command> [<data byte>...] [--json]\n" + "\n" + "Connection options (before the subcommand):\n"
 				+ "  -h, --hostname <host>         BMC host name or IP address (required)\n"
 				+ "  -u, --username <user>         User name (required, except for probe); the\n"
