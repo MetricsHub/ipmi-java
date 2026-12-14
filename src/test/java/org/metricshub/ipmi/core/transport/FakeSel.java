@@ -18,6 +18,7 @@ public final class FakeSel {
 	public static final int GET_SEL_INFO = 0x40;
 	public static final int RESERVE_SEL = 0x42;
 	public static final int GET_SEL_ENTRY = 0x43;
+	public static final int GET_SEL_TIME = 0x48;
 	public static final int GET_SEL_TIME_UTC_OFFSET = 0x5c;
 
 	/** The generator ID of the events: the BMC itself (slave address 20h, LUN 0). */
@@ -145,6 +146,7 @@ public final class FakeSel {
 		bmc.handle(NETFN_STORAGE, GET_SEL_INFO, this::info);
 		bmc.handle(NETFN_STORAGE, RESERVE_SEL, this::reserve);
 		bmc.handle(NETFN_STORAGE, GET_SEL_ENTRY, this::entry);
+		bmc.handle(NETFN_STORAGE, GET_SEL_TIME, this::time);
 		bmc.handle(NETFN_STORAGE, GET_SEL_TIME_UTC_OFFSET, this::utcOffset);
 	}
 
@@ -199,6 +201,23 @@ public final class FakeSel {
 	public FakeSel utcOffset(int minutes) {
 		utcOffsetMinutes = minutes;
 		return this;
+	}
+
+	private volatile int time = UNSPECIFIED;
+
+	/**
+	 * Sets the time that Get SEL Time answers (FFFFFFFFh until this is called).
+	 *
+	 * @param seconds the seconds since 1970, or since initialization when at most 20000000h
+	 * @return this log
+	 */
+	public FakeSel time(long seconds) {
+		time = (int) seconds;
+		return this;
+	}
+
+	private byte[] time(byte[] data) {
+		return ByteBuffer.allocate(5).order(ByteOrder.LITTLE_ENDIAN).put((byte) 0x00).putInt(time).array();
 	}
 
 	private byte[] utcOffset(byte[] data) {

@@ -160,6 +160,24 @@ public abstract class IpmiCommandCoder<R extends ResponseData> extends PayloadCo
 	}
 
 	/**
+	 * Checks that the message is a successful response to this command, with the given length of data.
+	 *
+	 * @param message {@link IpmiMessage} wrapping the IPMI response
+	 * @param length the length of the data of the response, completion code excluded
+	 * @return the IPMI command data of the response
+	 * @throws IllegalArgumentException when the message is not an IPMI LAN response to this command, or its data is
+	 *         not of that length
+	 * @throws IPMIException when the completion code of the response is not {@link CompletionCode#Ok}
+	 */
+	protected byte[] validateResponse(IpmiMessage message, int length) throws IPMIException {
+		byte[] raw = validateResponse(message);
+		if (raw == null || raw.length != length) {
+			throw new IllegalArgumentException("Invalid response payload length: " + (raw != null ? raw.length : "null"));
+		}
+		return raw;
+	}
+
+	/**
 	 * Gives the meaning, for this command, of an OEM or command-specific completion code (01h-7Eh and 80h-BEh, IPMI
 	 * 2.0 Table 5-2) that {@link CompletionCode} does not list: the message of the {@link IPMIException} the response
 	 * fails with. The default knows none of them.
