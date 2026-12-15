@@ -694,7 +694,10 @@ class IpmiClientTest {
 				assertFalse(client.selTime().isPresent(), "20000000h is still relative");
 				sel.time(0xffffffffL);
 				assertFalse(client.selTime().isPresent(), "unspecified");
-				assertEquals(9, bmc.getCount(NETFN_STORAGE, FakeSel.GET_SEL_TIME), "one per call, none replayed");
+				assertEquals(
+						8,
+						bmc.getCount(NETFN_STORAGE, FakeSel.GET_SEL_TIME),
+						"one per call, none replayed, and none after a refused offset: Get SEL Time is sent last");
 			}
 		}
 	}

@@ -245,10 +245,12 @@ UTC exactly as the timestamps of the entries are, with Get SEL Time UTC Offset (
 and `D5h` meaning UTC, any other refusal throwing `IpmiCompletionCodeException`). It is empty
 when the clock of the BMC counts the seconds since its initialization (up to `20000000h`, IPMI
 2.0 section 37.1), as a clock that was never set does, or the time is unspecified (`FFFFFFFFh`).
-The command-line client prints it with [`sel time`](cli.html#sel-time).
+Get SEL Time is sent last, after the session setup and Get SEL Time UTC Offset: compare the
+time with the local clock as soon as `selTime()` returns. The command-line client prints it with
+[`sel time`](cli.html#sel-time).
 
 ```java
-Optional<Instant> selTime = bmc.selTime(); // Get SEL Time, Get SEL Time UTC Offset
+Optional<Instant> selTime = bmc.selTime(); // Get SEL Time UTC Offset, then Get SEL Time
 if (selTime.isPresent()) {
 	System.out.println("SEL clock ahead of this host by " + Duration.between(Instant.now(), selTime.get()));
 } else {

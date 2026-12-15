@@ -137,7 +137,8 @@ final class SelReader {
 
 	/**
 	 * Reads the time of the SEL device: Get SEL Time, put in UTC with Get SEL Time UTC Offset, as the timestamps of the
-	 * entries.
+	 * entries. Get SEL Time is sent last, so that the time is that of the return, whatever the session setup and the
+	 * offset took.
 	 *
 	 * @param exchange the session to read from
 	 * @return the time, empty when it is relative to the initialization of the SEL device or unspecified
@@ -145,9 +146,9 @@ final class SelReader {
 	 *         Offset with a code other than "not implemented"
 	 */
 	static Optional<Instant> time(Exchange exchange) {
-		SelReader reader = new SelReader(exchange);
+		int offset = new SelReader(exchange).utcOffset();
 		Date time = exchange.send(new GetSelTime()).getTime();
-		return SelEntry.absolute(time, reader.utcOffset());
+		return SelEntry.absolute(time, offset);
 	}
 
 	/**

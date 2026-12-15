@@ -129,6 +129,8 @@ public final class IpmiCli {
 	private static final int[] SEL_WIDTHS = { 5, 20, 22, 6, 48 };
 	private static final String FRU_INDENT = "  ";
 	private static final long NANOS_PER_MILLI = 1_000_000L;
+	private static final long MILLIS_PER_SECOND = 1_000L;
+	private static final long HALF_SECOND_MS = 500L;
 	private static final long KEY_READER_START_MS = 500L;
 	private static final int DECIMALS = 3;
 	private static final int RAW_BYTES_PER_LINE = 16;
@@ -980,15 +982,22 @@ public final class IpmiCli {
 	}
 
 	/**
-	 * Prints the clock of the BMC in UTC (selTime()), the local time at the middle of the request, and the offset of
-	 * the BMC clock from the local one, in whole seconds as the BMC counts them.
+	 * Prints the clock of the BMC in UTC (selTime()), the local time when its reply arrived, and the offset of the BMC
+	 * clock from the local one, in whole seconds as the BMC counts them.
 	 */
 	private static void selTime(CliArguments arguments, IpmiClient client, PrintStream out, PrintStream err) {
-		long before = System.currentTimeMillis();
-		Optional<Instant> time = timed(arguments, err, "SEL time", client::selTime);
-		Instant local = Instant.ofEpochMilli((before + System.currentTimeMillis()) / 2);
-		Long offset = time.isPresent() ? Math.round((time.get().toEpochMilli() - local.toEpochMilli()) / 1000.0) : null;
-		Instant localSeconds = Instant.ofEpochSecond(Math.round(local.toEpochMilli() / 1000.0));
+		// Get SEL Time is the last command of selTime(): its reply arrived as it returned, whatever the login took
+		long[] local = new long[1];
+		Optional<Instant> time = timed(arguments, err, "SEL time", () -> {
+			Optional<Instant> bmc = client.selTime();
+			local[0] = System.currentTimeMillis();
+			return bmc;
+		});
+		// The BMC truncates its clock to the second: on average, it is half a second past what it reads
+		Long offset = time.isPresent() ?
+				Math.round((time.get().toEpochMilli() + HALF_SECOND_MS - local[0]) / (double) MILLIS_PER_SECOND) :
+				null;
+		Instant localSeconds = Instant.ofEpochSecond(local[0] / MILLIS_PER_SECOND);
 		if (arguments.json()) {
 			Map<String, Object> fields = new LinkedHashMap<String, Object>();
 			time.ifPresent(t -> fields.put("time", t.toString()));

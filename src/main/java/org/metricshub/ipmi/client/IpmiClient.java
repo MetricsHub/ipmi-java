@@ -410,7 +410,9 @@ public final class IpmiClient implements AutoCloseable {
 	 * Reads the current time of the BMC (Get SEL Time, IPMI 2.0 section 31.10), the clock that dates the entries of
 	 * the System Event Log, put in UTC as {@link SelEntry#timestamp()} is: with the offset of Get SEL Time UTC
 	 * Offset, the SEL time taken as UTC when the offset is unspecified (07FFh) or the BMC does not implement the
-	 * command (C1h, D5h). Compare it with the local clock to measure the clock offset of the host.
+	 * command (C1h, D5h). Get SEL Time is the last command sent, after the session setup and Get SEL Time UTC Offset:
+	 * compare the time with the local clock as soon as the method returns to measure the clock offset of the host,
+	 * keeping in mind that the BMC counts whole seconds (its clock is on average half a second past what it reads).
 	 *
 	 * @return the time, empty when the BMC has no time of day: its clock counts the seconds since its initialization
 	 *         (up to 20000000h, IPMI 2.0 section 37.1), as a clock that was never set does, or the time is

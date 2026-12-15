@@ -573,8 +573,9 @@ Offset                      +3601 s (BMC ahead)
 
 The clock of the BMC, the one that dates the entries of `sel`, read with Get SEL Time
 ([`selTime()`](system-event-log.html#timestamps)) and put in UTC as the times of `sel` are; the
-local time, at the middle of the request; and the offset of the BMC clock from the local one, in
-whole seconds. The BMC above, a Dell iDRAC, keeps its clock on the local time of its time zone
+local time when the reply arrived (Get SEL Time is sent last, after the login and Get SEL Time
+UTC Offset, so that neither shifts the comparison); and the offset of the BMC clock from the local
+one, in whole seconds, counting the half second the BMC loses on average by truncating its clock. The BMC above, a Dell iDRAC, keeps its clock on the local time of its time zone
 setting (CET) without reporting it with Get SEL Time UTC Offset: the times `sel` prints for it are
 an hour ahead too. An offset of a few seconds is the drift of the BMC clock (or of the local one).
 
