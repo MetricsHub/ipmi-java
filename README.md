@@ -26,7 +26,7 @@ The results are typed Java objects. Add the library to your build (Gradle and th
 <dependency>
   <groupId>org.metricshub</groupId>
   <artifactId>ipmi-java</artifactId>
-  <version>2.0.00</version>
+  <version>2.3.00</version>
 </dependency>
 ```
 
