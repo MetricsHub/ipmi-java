@@ -160,6 +160,13 @@ suite 3. A BMC that offers none of the eight fails the first operation with:
 IpmiClientException: The BMC ... offers none of the cipher suites [17, 3, 8, 16, 2, 7, 12, 11] (offered: ...)
 ```
 
+A BMC whose list holds no suite at all says nothing of what it accepts (a Fujitsu iRMC lists
+none for minutes at a time, and still opens sessions): the client then tries each suite of the
+preference in turn, without discovery, as `cipherSuite(int)` does, and moves to the next one only
+when the BMC refuses the algorithms of the previous one at Open Session. A wrong password is tried
+once. When the BMC refuses every suite, the operation fails with
+`IpmiClientException: The BMC ... lists no cipher suite and refused each of [...]`.
+
 In addition:
 
 * The client never chooses a suite without integrity (0, 1, 6, 15), even when the BMC offers

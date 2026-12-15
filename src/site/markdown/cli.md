@@ -244,11 +244,17 @@ line is the suite a login with the same `-C` option would use: the first suite o
 that the BMC offers, or the single suite of a one-ID `-C`, which is used without discovery. When
 that suite is one the BMC does not offer, the line says so
 and that the login would fail; `none` means a login would fail with *offers none of the cipher
-suites* ([Troubleshooting](troubleshooting.html#no-cipher-suite-in-common-with-the-bmc)).
+suites* ([Troubleshooting](troubleshooting.html#no-cipher-suite-in-common-with-the-bmc)). When
+the BMC lists no suite at all, the line names the first suite of the preference and says
+`the BMC lists none: the login tries 17,3,8,16,2,7,12,11 in turn`: the client tries each one
+until the BMC accepts one
+([Cipher suites](configuration.html#cipher-suites)), the empty table saying nothing of what the
+BMC accepts.
 `--json` prints one object with the same fields and the suites as an array (`supported` is false
 for a suite the library does not implement). `chosenCipherSuite` is omitted when no suite would be
 chosen (`none` in the text output); when a login with the chosen suite would fail,
-`chosenCipherSuiteProblem` says why: `not offered by the BMC: the login would fail`:
+`chosenCipherSuiteProblem` says why: `not offered by the BMC: the login would fail` (or, for a
+BMC that lists no suite, the `the BMC lists none` text above):
 
 ```json
 {"ipmi20":true,"bmcKeyRequired":false,"anonymousLogin":false,"nullUserNames":false,"nonNullUserNames":true,"perMessageAuthentication":true,"userLevelAuthentication":true,"cipherSuites":[{"id":3,"authentication":"RAKP-HMAC-SHA1","integrity":"HMAC-SHA1-96","confidentiality":"AES-CBC-128","supported":true},{"id":17,"authentication":"RAKP-HMAC-SHA256","integrity":"HMAC-SHA256-128","confidentiality":"AES-CBC-128","supported":true}],"chosenCipherSuite":17}

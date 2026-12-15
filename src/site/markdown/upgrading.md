@@ -1,4 +1,4 @@
-keywords: upgrade, migration, automatic-module-name, jpms, module name, deprecated aliases, release notes, breaking changes, behavior change, 2.3, seltime, get sel time, last sel entry, 2.1, 2.0, sensor owner, send message, get device sdr, lun, shared records, share count, non-linear, get sensor reading factors, sensor resolution, watchdog, read fru data, fru device locator, spd, dimm, pirom, processor, md5-128, maximumavailable, fluent client, builder, device id, raw, dcmi, network function, ipmiclientexception, slf4j, ipmicli, standalone jar, sel, system event log, chassis control, chassis identify, protected fields, accessors, abstractsensorrecord, validateresponse, utf-8, bmc key, cipher suite, integrity, org.sentrysoftware
+keywords: upgrade, migration, automatic-module-name, jpms, module name, deprecated aliases, release notes, breaking changes, behavior change, 2.3, empty cipher suite list, seltime, get sel time, last sel entry, 2.1, 2.0, sensor owner, send message, get device sdr, lun, shared records, share count, non-linear, get sensor reading factors, sensor resolution, watchdog, read fru data, fru device locator, spd, dimm, pirom, processor, md5-128, maximumavailable, fluent client, builder, device id, raw, dcmi, network function, ipmiclientexception, slf4j, ipmicli, standalone jar, sel, system event log, chassis control, chassis identify, protected fields, accessors, abstractsensorrecord, validateresponse, utf-8, bmc key, cipher suite, integrity, org.sentrysoftware
 description: What changes when upgrading the IPMI Java Client — from 2.2.01 to 2.3.00, from 2.2.00 to 2.2.01, from 2.1.00 to 2.2.00, from 2.0.00 to 2.1.00, from 1.x to 2.0.00 (the fluent client, the System Event Log, the fixes made since 1.2.02), from 1.2.01, and from the org.sentrysoftware:ipmi artifact of 1.2.00 and earlier.
 
 # Upgrading
@@ -32,6 +32,16 @@ unchanged.
 * The command-line client has `sel time` (`ipmitool sel time get`): the clock of the BMC in UTC,
   the local time and the offset between them, `not set` for a clock that was never set
   ([`sel time`](cli.html#sel-time)).
+
+### A BMC that lists no cipher suite
+
+A BMC whose Get Channel Cipher Suites lists no suite at all used to fail every operation with
+*offers none of the cipher suites ... (offered: none)*. The client now tries each suite of the
+preference in turn, without discovery, the next one only when the BMC refuses the algorithms of
+the previous one at Open Session ([Cipher suites](configuration.html#cipher-suites)). Fujitsu
+iRMCs list no suite for minutes at a time while they open sessions with suites 3 and 17. `ipmicli
+probe` names the first suite of the preference for such a BMC, with
+`the BMC lists none: the login tries ... in turn`, instead of `none`.
 
 ## Upgrading from 2.2.00 to 2.2.01
 

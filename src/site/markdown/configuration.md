@@ -174,7 +174,12 @@ RAKP-HMAC-SHA1, HMAC-SHA1-96, AES-CBC-128; 8: RAKP-HMAC-MD5, HMAC-MD5-128, AES-C
 the same without encryption, and last the MD5-128 suites (12 with AES-CBC-128, 11 without), whose
 signature is a plain MD5 of the password around the message. A BMC that offers none of the listed
 suites fails the operation that opens the session with
-`IpmiClientException: The BMC ... offers none of the cipher suites ...`.
+`IpmiClientException: The BMC ... offers none of the cipher suites ...`. A BMC whose list holds no suite at all says nothing of what it accepts (a Fujitsu iRMC lists
+none for minutes at a time, and still opens sessions): the client then tries each suite of the
+preference in turn, without discovery, as `cipherSuite(int)` does, and moves to the next one only
+when the BMC refuses the algorithms of the previous one at Open Session. A wrong password is tried
+once. When the BMC refuses every suite, the operation fails with
+`IpmiClientException: The BMC ... lists no cipher suite and refused each of [...]`.
 
 `cipherSuite(int)` uses exactly that suite without asking the BMC, which saves the Get Channel
 Authentication Capabilities and Get Channel Cipher Suites round trips with a BMC known to support

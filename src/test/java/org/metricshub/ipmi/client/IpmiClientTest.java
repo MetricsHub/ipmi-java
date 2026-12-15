@@ -2301,6 +2301,58 @@ class IpmiClientTest {
 
 	@Test
 	@Timeout(30)
+	void aBmcThatListsNoCipherSuiteIsTriedWithEachSuiteOfThePreference() throws Exception {
+		// A Fujitsu iRMC lists no suite for minutes at a time while it opens the sessions of suites 3 and 17 (#253)
+		try (FakeRmcpPlusBmc bmc = new FakeRmcpPlusBmc(new byte[0], USER, utf8(PASSWORD), null)) {
+			try (IpmiClient client = client(bmc).build()) {
+				client.chassisStatus(); // the default preference: 17 first
+			}
+			assertEquals(1, bmc.getCount(OPEN_SESSION_REQUEST));
+
+			try (IpmiClient client = client(bmc).cipherSuites(8, 7, 3).build()) {
+				client.chassisStatus();
+			}
+			assertEquals(1 + 3, bmc.getCount(OPEN_SESSION_REQUEST), "8 and 7 refused (11h), then 3");
+
+			IpmiClientException refused = assertThrows(IpmiClientException.class, () -> {
+				try (IpmiClient client = client(bmc).cipherSuites(8, 7).build()) {
+					client.chassisStatus();
+				}
+			});
+			assertEquals(
+					"The BMC " + bmc.getAddress().getHostAddress() + " lists no cipher suite and refused each of [8, 7]",
+					refused.getMessage());
+			assertTrue(refused.getCause().getMessage().contains("No Cipher Suite match"), refused.getCause().getMessage());
+
+			int before = bmc.getCount(OPEN_SESSION_REQUEST);
+			assertThrows(IpmiAuthenticationException.class, () -> {
+				try (IpmiClient client = client(bmc).credentials(USER, "wrong".toCharArray()).build()) {
+					client.chassisStatus();
+				}
+			});
+			assertEquals(
+					before + 1,
+					bmc.getCount(OPEN_SESSION_REQUEST),
+					"a wrong password is tried once: some BMCs lock the account out after a few failed logins");
+		}
+		// A list without any suite of the preference says what the BMC accepts: the login still fails without trying
+		try (
+				FakeRmcpPlusBmc bmc = new FakeRmcpPlusBmc(new byte[]
+				{ (byte) 0xc0, 3, 1, 0x41, (byte) 0x81 }, USER, utf8(PASSWORD), null)) {
+			IpmiClientException none = assertThrows(IpmiClientException.class, () -> {
+				try (IpmiClient client = client(bmc).cipherSuites(17, 8).build()) {
+					client.chassisStatus();
+				}
+			});
+			assertTrue(
+					none.getMessage().contains("offers none of the cipher suites [17, 8] (offered: 3)"),
+					none.getMessage());
+			assertEquals(0, bmc.getCount(OPEN_SESSION_REQUEST));
+		}
+	}
+
+	@Test
+	@Timeout(30)
 	void eachFailureHasItsException() throws Exception {
 		try (FakeRmcpPlusBmc bmc = bmc()) {
 			IpmiAuthenticationException wrongPassword = assertThrows(IpmiAuthenticationException.class, () -> {

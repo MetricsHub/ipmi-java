@@ -415,6 +415,11 @@ public final class IpmiCli {
 			}
 		}
 		String problem = chosen != null && !offered ? "not offered by the BMC: the login would fail" : null;
+		if (chosen == null && capabilities.cipherSuites().isEmpty()) {
+			// A BMC that lists no suite says nothing of what it accepts: the client tries the preference in turn
+			chosen = CipherSuite.forId(preference[0]);
+			problem = "the BMC lists none: the login tries " + join(preference) + " in turn";
+		}
 		if (arguments.json()) {
 			Map<String, Object> fields = new LinkedHashMap<String, Object>();
 			fields.put("ipmi20", capabilities.ipmi20());
