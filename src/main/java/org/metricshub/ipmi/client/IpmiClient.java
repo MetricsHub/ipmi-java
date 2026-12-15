@@ -1372,37 +1372,101 @@ public final class IpmiClient implements AutoCloseable {
 		 * Capabilities, then {@link IpmiConnector#openSession(ConnectionHandle, String, byte[], byte[])}: Open Session,
 		 * RAKP 1 to 4 and Set Session Privilege Level, to the level the builder asked for when that is more than User
 		 * (IPMI 2.0 section 22.18: every session starts at User), to User for {@link PrivilegeLevel#MaximumAvailable}
-		 * (some BMCs start the session at the requested maximum instead).
+		 * (some BMCs start the session at the requested maximum instead). A BMC whose Get Channel Cipher Suites lists
+		 * no suite at all is tried with each suite of the preference in turn, without discovery.
 		 */
 		static Link open(IpmiClient client, IpmiConnector connector, InetAddress address) {
+			if (!client.discoverCipherSuite) {
+				return openWith(client, connector, address, client.cipherSuites[0]);
+			}
 			ConnectionHandle handle = null;
 			try {
-				if (client.discoverCipherSuite) {
-					handle = connector.createConnection(address, client.port);
-					CipherSuite suite = chooseCipherSuite(
-							connector.getAvailableCipherSuites(handle),
-							client.cipherSuites,
-							client.host);
-					connector.getChannelAuthenticationCapabilities(handle, suite, client.privilege);
-				} else {
-					handle = connector
-							.createConnection(address, client.port, CipherSuite.forId(client.cipherSuites[0]), client.privilege);
+				handle = connector.createConnection(address, client.port);
+				List<CipherSuite> offered = connector.getAvailableCipherSuites(handle);
+				if (offered == null || offered.isEmpty()) {
+					// An empty list says nothing of what the BMC accepts: Fujitsu iRMCs list none for minutes at a time
+					// while they open the sessions of suite 3 and 17 (#253)
+					connector.closeConnection(handle);
+					handle = null;
+					return openWithoutOffer(client, connector, address);
 				}
-				byte[] password = encode(client.password);
-				Session session;
-				try {
-					session = connector.openSession(handle, client.user, password, client.bmcKey);
-				} finally {
-					// The handle keeps its own copy, and the handshake is over
-					Arrays.fill(password, (byte) 0);
-				}
-				return new Link(connector, handle, session, client.host, client.retries + 1);
+				CipherSuite suite = chooseCipherSuite(offered, client.cipherSuites, client.host);
+				connector.getChannelAuthenticationCapabilities(handle, suite, client.privilege);
+				return login(client, connector, handle);
 			} catch (Exception e) {
 				if (handle != null) {
 					connector.closeConnection(handle);
 				}
 				throw client.translateHandshake(e);
 			}
+		}
+
+		/**
+		 * Opens the session of a BMC that lists no cipher suite: each suite of the preference in turn, the next one only
+		 * when the BMC refuses the algorithms of the previous one at Open Session, so that a wrong password is tried
+		 * once (some BMCs lock the account out after a few failed logins).
+		 */
+		private static Link openWithoutOffer(IpmiClient client, IpmiConnector connector, InetAddress address) {
+			IpmiClientException refusal = null;
+			for (int id : client.cipherSuites) {
+				try {
+					return openWith(client, connector, address, id);
+				} catch (IpmiClientException e) {
+					if (!(e.getCause() instanceof IPMIException) || !refusesSuite((IPMIException) e.getCause())) {
+						throw e;
+					}
+					refusal = e;
+				}
+			}
+			throw new IpmiClientException(
+					"The BMC " + client.host + " lists no cipher suite and refused each of "
+							+ Arrays.toString(client.cipherSuites),
+					refusal);
+		}
+
+		/** Tells whether the BMC refused the algorithms of the suite at Open Session (IPMI 2.0 table 13-15). */
+		private static boolean refusesSuite(IPMIException e) {
+			switch (e.getCompletionCode()) {
+			case InvalidAuthenticationAlgorithm:
+			case InvalidIntegrityAlgorithm:
+			case NoMatchingAuthenticationPayload:
+			case NoMatchingIntegrityPayload:
+			case InvalidConfidentialityAlgorithm:
+			case NoMatchingCipherSuite:
+				return true;
+			default:
+				return false;
+			}
+		}
+
+		/** Opens the session with the given suite, without discovery. */
+		private static Link openWith(IpmiClient client, IpmiConnector connector, InetAddress address, int suite) {
+			ConnectionHandle handle = null;
+			try {
+				handle = connector.createConnection(address, client.port, CipherSuite.forId(suite), client.privilege);
+				return login(client, connector, handle);
+			} catch (Exception e) {
+				if (handle != null) {
+					connector.closeConnection(handle);
+				}
+				throw client.translateHandshake(e);
+			}
+		}
+
+		/**
+		 * Open Session, RAKP 1 to 4 and Set Session Privilege Level on a handle past Get Channel Authentication
+		 * Capabilities.
+		 */
+		private static Link login(IpmiClient client, IpmiConnector connector, ConnectionHandle handle) throws Exception {
+			byte[] password = encode(client.password);
+			Session session;
+			try {
+				session = connector.openSession(handle, client.user, password, client.bmcKey);
+			} finally {
+				// The handle keeps its own copy, and the handshake is over
+				Arrays.fill(password, (byte) 0);
+			}
+			return new Link(connector, handle, session, client.host, client.retries + 1);
 		}
 
 		private boolean isConnectionOpen() {

@@ -193,6 +193,12 @@ BMC that lists the suite the client chose but refuses it at Open Session fails w
 `refused the session: No Cipher Suite match ...` instead
 ([The BMC refuses the session](#the-bmc-refuses-the-session)).
 
+`The BMC ... lists no cipher suite and refused each of [...]` comes from a BMC whose Get Channel
+Cipher Suites lists no suite at all: the client tried each suite of its preference, and the BMC
+refused them all at Open Session (the cause of the exception is the last refusal). A BMC that lists
+none may do so only for a while (Fujitsu iRMCs did for 10 to 15 minutes): try again later, or fix
+the suite with `cipherSuite(id)` (`-C <id>`).
+
 The library does not implement xRC4, the confidentiality algorithm of suites 4, 5, 9, 10, 13, 14,
 18 and 19: `ipmicli probe` marks them `not implemented`, and their `isSupported()` is `false`.
 With the [low-level API](low-level-api.html#choosing-the-cipher-suite), such a suite fails when

@@ -139,6 +139,21 @@ class IpmiCliTest {
 			assertEquals(IpmiCli.EXIT_USAGE, run(bmc, NO_PROMPT, "-C", "4,3", "probe", "--json").code);
 			assertTrue(run(bmc, NO_PROMPT, "-C", "3", "probe").out.endsWith("Chosen cipher suite         3\n"));
 		}
+		// A BMC that lists no suite: the client tries the preference in turn (#253)
+		try (
+				FakeRmcpPlusBmc bmc = new FakeRmcpPlusBmc(new byte[0], Fixtures.USER, Fixtures.utf8(Fixtures.PASSWORD), null)) {
+			String text = run(bmc, NO_PROMPT, "probe").out;
+			assertTrue(
+					text.endsWith(
+							"Chosen cipher suite         17 (the BMC lists none: the login tries 17,3,8,16,2,7,12,11 in turn)\n"),
+					text);
+			String json = run(bmc, NO_PROMPT, "-C", "3,17", "probe", "--json").out;
+			assertTrue(
+					json.endsWith(
+							"\"cipherSuites\":[],\"chosenCipherSuite\":3,"
+									+ "\"chosenCipherSuiteProblem\":\"the BMC lists none: the login tries 3,17 in turn\"}\n"),
+					json);
+		}
 	}
 
 	@Test
