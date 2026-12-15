@@ -110,6 +110,7 @@ final class CliArguments implements AutoCloseable {
 	private final List<String> names = new ArrayList<String>();
 	private final List<Integer> fruIds = new ArrayList<Integer>();
 	private int since = -1;
+	private boolean selTime;
 	private PowerCommand powerCommand;
 	private int identifySeconds = DEFAULT_IDENTIFY_SECONDS;
 	private boolean identifyForever;
@@ -315,6 +316,15 @@ final class CliArguments implements AutoCloseable {
 			break;
 		case RAW:
 			parseRaw(positional);
+			break;
+		case SEL:
+			if (positional.size() > 1 || positional.size() == 1 && !"time".equals(positional.get(0))) {
+				throw new CliUsageException("sel takes one argument at most: time");
+			}
+			selTime = positional.size() == 1;
+			if (selTime && since >= 0) {
+				throw new CliUsageException("--since does not apply to sel time");
+			}
 			break;
 		default:
 			if (!positional.isEmpty()) {
@@ -746,6 +756,13 @@ final class CliArguments implements AutoCloseable {
 	 */
 	int since() {
 		return since;
+	}
+
+	/**
+	 * @return whether {@code sel time} was asked: the clock of the BMC instead of the entries
+	 */
+	boolean selTime() {
+		return selTime;
 	}
 
 	/** @return the power command of {@code power <action>}, {@code null} for {@code power status} */

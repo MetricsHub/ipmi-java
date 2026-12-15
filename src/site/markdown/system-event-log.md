@@ -1,5 +1,5 @@
-keywords: events, alerts, sel entry, sel entry list, oem sel record, threshold event, utc offset, polling, since, stream, clear sel, ipmitool sel elist
-description: Read the System Event Log (SEL) of a server through its BMC — how the entries are read and when the read fails, the SelEntry object with its sensor, event, direction and timestamp, the SelEntryList result, streaming the entries, OEM entries, and polling for new entries with since().
+keywords: events, alerts, sel entry, sel entry list, oem sel record, threshold event, utc offset, sel time, clock offset, last entry, polling, since, stream, clear sel, ipmitool sel elist
+description: Read the System Event Log (SEL) of a server through its BMC — how the entries are read and when the read fails, the SelEntry object with its sensor, event, direction and timestamp, the SelEntryList result, streaming the entries, OEM entries, the SEL time of the BMC with selTime(), and polling for new entries with last() and since().
 
 # System Event Log
 
@@ -240,19 +240,21 @@ setting), but a Dell iDRAC keeps its SEL clock on the local time of its time zon
 *without* implementing the command: its timestamps come out ahead of UTC by the offset of that
 time zone (two hours in summer, set to Central European time), and nothing in the protocol says
 so. When the hour of an event matters, compare the SEL time of the BMC with the wall clock:
-`ipmitool sel time get`, or Get SEL Time (Storage `48h`) sent with
-[`raw()`](low-level-api.html#raw-requests), whose four data bytes are the SEL time in seconds
-since 1970, LS byte first. Like the timestamps of the entries, it is local time on a BMC that
-reports an offset: subtract the `utcOffsetMinutes()` of a `sel()` read (`entries` below) before
-comparing it with UTC.
+`selTime()` reads it with Get SEL Time (Storage `48h`, IPMI 2.0 section 31.10) and puts it in
+UTC exactly as the timestamps of the entries are, with Get SEL Time UTC Offset (`07FFh`, `C1h`
+and `D5h` meaning UTC, any other refusal throwing `IpmiCompletionCodeException`). It is empty
+when the clock of the BMC counts the seconds since its initialization (up to `20000000h`, IPMI
+2.0 section 37.1), as a clock that was never set does, or the time is unspecified (`FFFFFFFFh`).
+Get SEL Time is sent last, after the session setup and Get SEL Time UTC Offset: compare the
+time with the local clock as soon as `selTime()` returns. The command-line client prints it with
+[`sel time`](cli.html#sel-time).
 
 ```java
-RawResponse reply = bmc.raw(0x0A, 0x48).execute(); // Get SEL Time
-if (reply.completionCode() == CompletionCode.Ok) {
-	byte[] data = reply.data();
-	long seconds = (data[0] & 0xFFL) | (data[1] & 0xFFL) << 8 | (data[2] & 0xFFL) << 16 | (data[3] & 0xFFL) << 24;
-	Instant selTime = Instant.ofEpochSecond(seconds).minusSeconds(entries.utcOffsetMinutes() * 60L);
-	System.out.println("SEL clock: " + selTime + ", this host: " + Instant.now());
+Optional<Instant> selTime = bmc.selTime(); // Get SEL Time UTC Offset, then Get SEL Time
+if (selTime.isPresent()) {
+	System.out.println("SEL clock ahead of this host by " + Duration.between(Instant.now(), selTime.get()));
+} else {
+	System.out.println("The BMC has no time of day: its clock was never set");
 }
 ```
 
@@ -352,6 +354,18 @@ When the log was cleared since, the record IDs started over: the BMC holds **ano
 under the ID of the last one seen, or none, and the **whole log** is read (`lastErase()` is then
 more recent than the previous read).
 
+To start polling at the end of the log without reading it, `sel().last()` reads the **last
+entry** alone, with one Get SEL Entry of record `FFFFh` (after Get SEL Time UTC Offset, to date
+it as `execute()` does), and is empty for an empty log (`CBh`, requested record not present). It
+is a cursor for `since(entry)` as the last entry of `execute()` is: a log cleared and filled
+again up to its ID is read whole. The `since()` of the request is ignored.
+
+```java
+Optional<SelEntry> lastSeen = bmc.sel().last(); // the first poll: no alert for the entries logged before
+// ... at the next poll
+SelEntryList entries = lastSeen.isPresent() ? bmc.sel().since(lastSeen.get()).execute() : bmc.sel().execute();
+```
+
 `since(int recordId)` does the same with the ID alone, for a cursor kept across restarts. Both
 work with [`stream()`](#streaming-the-entries) as with `execute()`. `since(int)` takes a record
 ID of 1 to 65534 and throws `IllegalArgumentException` otherwise: for the first read, call
@@ -395,3 +409,6 @@ ID     Time                  Type                    Sensor  Event              
 
 (The first entries of a Dell iDRAC.) Each entry is printed as it is read. See
 [`sel`](cli.html#sel) in the manual of the command-line client: `--since <id>` and `--json`.
+[`sel time`](cli.html#sel-time) prints the clock of the BMC with `selTime()`, and its offset from
+the local clock: the error of the times `sel` prints when the BMC keeps local time without saying
+so.

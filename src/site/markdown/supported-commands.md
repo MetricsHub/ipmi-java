@@ -61,8 +61,9 @@ configuration, PEF and the watchdog, and the DCMI power management commands.
 | **System Event Log** | `commands.sel` | | |
 | Get SEL Info | `GetSelInfo` | Storage / `40h` | `sel()` |
 | Reserve SEL | `ReserveSel` | Storage / `42h` | `sel()`, when the BMC asks for a reservation |
-| Get SEL Entry | `GetSelEntry` | Storage / `43h` | `sel()` |
-| Get SEL Time UTC Offset | `GetSelTimeUtcOffset` | Storage / `5Ch` | `sel()`, at the start of every read: the offset of the SEL time from UTC, subtracted from the timestamps; a BMC without the command, which IPMI 2.0 revision 1.1 added (`C1h` or `D5h`), or with an unspecified offset (`07FFh`) has its SEL time taken as UTC |
+| Get SEL Entry | `GetSelEntry` | Storage / `43h` | `sel()`; `sel().last()`, of record `FFFFh` |
+| Get SEL Time | `GetSelTime` | Storage / `48h` | `selTime()` |
+| Get SEL Time UTC Offset | `GetSelTimeUtcOffset` | Storage / `5Ch` | `sel()`, at the start of every read, `sel().last()` and `selTime()`: the offset of the SEL time from UTC, subtracted from the timestamps; a BMC without the command, which IPMI 2.0 revision 1.1 added (`C1h` or `D5h`), or with an unspecified offset (`07FFh`) has its SEL time taken as UTC |
 | **Payloads (Serial over LAN)** | `commands.payload` | | |
 | Activate Payload (SOL) | `ActivateSolPayload` | App / `48h` | `sol()` |
 | Deactivate Payload | `DeactivatePayload` | App / `49h` | `SolConsole.close()`; `sol()`, when the console fails to open after the activation, or to free an instance held by a session the BMC no longer has |

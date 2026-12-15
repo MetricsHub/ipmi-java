@@ -67,11 +67,7 @@ public class GetSelTimeUtcOffset extends IpmiCommandCoder<GetSelTimeUtcOffsetRes
 			throws IPMIException,
 			NoSuchAlgorithmException,
 			InvalidKeyException {
-		byte[] raw = validateResponse(message);
-
-		if (raw == null || raw.length != RESPONSE_LENGTH) {
-			throw new IllegalArgumentException("Invalid response payload length: " + (raw != null ? raw.length : "null"));
-		}
+		byte[] raw = validateResponse(message, RESPONSE_LENGTH);
 
 		GetSelTimeUtcOffsetResponseData responseData = new GetSelTimeUtcOffsetResponseData();
 		// A signed 16-bit number of minutes, LS byte first; 07FFh when unspecified (as after Set SEL Time)

@@ -24,6 +24,7 @@ package org.metricshub.ipmi.client;
 
 import java.time.Duration;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 /**
@@ -112,6 +113,22 @@ public final class SelRequest {
 	 */
 	public SelEntryList execute() {
 		return client.readSel(since, sinceEntry, timeout);
+	}
+
+	/**
+	 * Reads the last entry of the log only, with one Get SEL Entry of record FFFFh (after Get SEL Time UTC Offset, to
+	 * date it as {@link #execute()} does): a cursor at the end of the log, without reading the whole log. Give it to
+	 * {@link #since(SelEntry)} to read only the entries added after it; a log cleared and filled again up to its ID
+	 * meanwhile is then read whole, as after the last entry of {@link #execute()}. The {@code since()} of this request
+	 * is ignored.
+	 *
+	 * @return the last entry, empty for an empty log (CBh, "requested record not present")
+	 * @throws IpmiClientException when the session cannot be opened, the deadline expires, the BMC does not answer,
+	 *         refuses the entry or returns a malformed one, or refuses Get SEL Time UTC Offset with a code other than
+	 *         "not implemented"
+	 */
+	public Optional<SelEntry> last() {
+		return client.lastSelEntry(timeout);
 	}
 
 	/**

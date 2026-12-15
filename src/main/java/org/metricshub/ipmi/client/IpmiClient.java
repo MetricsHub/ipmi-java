@@ -29,11 +29,13 @@ import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.Spliterator;
 import java.util.Spliterators;
@@ -405,6 +407,25 @@ public final class IpmiClient implements AutoCloseable {
 	}
 
 	/**
+	 * Reads the current time of the BMC (Get SEL Time, IPMI 2.0 section 31.10), the clock that dates the entries of
+	 * the System Event Log, put in UTC as {@link SelEntry#timestamp()} is: with the offset of Get SEL Time UTC
+	 * Offset, the SEL time taken as UTC when the offset is unspecified (07FFh) or the BMC does not implement the
+	 * command (C1h, D5h). Get SEL Time is the last command sent, after the session setup and Get SEL Time UTC Offset:
+	 * compare the time with the local clock as soon as the method returns to measure the clock offset of the host,
+	 * keeping in mind that the BMC counts whole seconds (its clock is on average half a second past what it reads).
+	 *
+	 * @return the time, empty when the BMC has no time of day: its clock counts the seconds since its initialization
+	 *         (up to 20000000h, IPMI 2.0 section 37.1), as a clock that was never set does, or the time is
+	 *         unspecified (FFFFFFFFh)
+	 * @throws IpmiCompletionCodeException when the BMC refuses Get SEL Time, or refuses Get SEL Time UTC Offset with
+	 *         a code other than "not implemented" (the time would be off by an unknown offset)
+	 * @throws IpmiClientException when the session cannot be opened or the BMC does not answer
+	 */
+	public Optional<Instant> selTime() {
+		return run("SEL time", timeout, true, true, () -> SelReader.time(link));
+	}
+
+	/**
 	 * Sends any command of the protocol core in the session and returns its typed reply, for the commands the client
 	 * does not wrap: {@code bmc.send(new GetDeviceId())}. A command is never replayed on a new session.
 	 *
@@ -749,6 +770,10 @@ public final class IpmiClient implements AutoCloseable {
 		if (Thread.currentThread().isInterrupted()) {
 			throw new IpmiClientException("The read of " + what + " was given up at the deadline of its caller");
 		}
+	}
+
+	Optional<SelEntry> lastSelEntry(Duration deadline) {
+		return run("last SEL entry", deadline, true, true, () -> SelReader.last(link));
 	}
 
 	SelEntryList readSel(int since, SelEntry sinceEntry, Duration deadline) {

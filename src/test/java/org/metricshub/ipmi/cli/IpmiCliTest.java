@@ -45,6 +45,7 @@ import org.metricshub.ipmi.core.coding.commands.PrivilegeLevel;
 import org.metricshub.ipmi.core.coding.commands.sdr.record.EntityId;
 import org.metricshub.ipmi.core.coding.payload.sol.SolOperation;
 import org.metricshub.ipmi.core.transport.FakeRmcpPlusBmc;
+import org.metricshub.ipmi.core.transport.FakeSel;
 import org.metricshub.ipmi.core.transport.FakeRmcpPlusBmc.SolPacket;
 import org.metricshub.ipmi.core.transport.FakeSdrRepository;
 
@@ -500,7 +501,50 @@ class IpmiCliTest {
 			Result wrongSubcommand = login(bmc, "sensors", "--since", "1");
 			assertEquals(IpmiCli.EXIT_USAGE, wrongSubcommand.code);
 			assertTrue(wrongSubcommand.err.startsWith("ipmicli: --since requires the sel subcommand"), wrongSubcommand.err);
-			assertEquals(IpmiCli.EXIT_USAGE, login(bmc, "sel", "1").code, "sel takes no argument");
+			assertEquals(IpmiCli.EXIT_USAGE, login(bmc, "sel", "1").code, "sel takes time as its only argument");
+		}
+	}
+
+	@Test
+	@Timeout(30)
+	void selTimeTextJsonAndNotSet() throws Exception {
+		try (FakeRmcpPlusBmc bmc = Fixtures.bmc()) {
+			// The fixture BMC answers FFFFFFFFh: an unspecified time
+			Result notSet = login(bmc, "-v", "sel", "time");
+			assertEquals(0, notSet.code, notSet.err);
+			assertTrue(
+					notSet.out.matches("BMC time {20}not set\nLocal time {18}\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ\n"),
+					notSet.out);
+			assertTrue(notSet.err.matches("(?s).*ipmicli: SEL time: \\d+ ms\n.*"), notSet.err);
+			assertTrue(login(bmc, "sel", "time", "--json").out.matches("\\{\"localTime\":\"[^\"]+Z\"\\}\n"));
+
+			long now = System.currentTimeMillis() / 1000;
+			FakeSel sel = new FakeSel().time(now + 3600);
+			sel.install(bmc);
+			Result ahead = login(bmc, "sel", "time");
+			assertEquals(0, ahead.code, ahead.err);
+			assertTrue(ahead.out.startsWith("BMC time                    20"), ahead.out);
+			assertTrue(ahead.out.matches("(?s).*\nOffset {22}\\+(3599|3600|3601) s \\(BMC ahead\\)\n"), ahead.out);
+			String json = login(bmc, "sel", "time", "--json").out;
+			assertTrue(
+					json.matches("\\{\"time\":\"[^\"]+Z\",\"localTime\":\"[^\"]+Z\",\"offsetSeconds\":(3599|3600|3601)\\}\n"),
+					json);
+
+			// Local time an hour ahead of UTC, reported by Get SEL Time UTC Offset: no offset left
+			sel.utcOffset(60);
+			String utc = login(bmc, "sel", "time").out;
+			assertTrue(utc.matches("(?s).*\nOffset {22}(0|[+-]1) s.*"), utc);
+
+			sel.utcOffset(0).time(now - 21600);
+			String behind = login(bmc, "sel", "time").out;
+			assertTrue(behind.matches("(?s).*\nOffset {22}-(21601|21600|21599) s \\(BMC behind\\)\n"), behind);
+
+			Result bad = login(bmc, "sel", "clock");
+			assertEquals(IpmiCli.EXIT_USAGE, bad.code);
+			assertTrue(bad.err.startsWith("ipmicli: sel takes one argument at most: time"), bad.err);
+			Result since = login(bmc, "sel", "time", "--since", "3");
+			assertEquals(IpmiCli.EXIT_USAGE, since.code);
+			assertTrue(since.err.startsWith("ipmicli: --since does not apply to sel time"), since.err);
 		}
 	}
 

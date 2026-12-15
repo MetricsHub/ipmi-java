@@ -666,6 +666,86 @@ class IpmiClientTest {
 
 	@Test
 	@Timeout(30)
+	void theSelTimeIsPutInUtc() throws Exception {
+		try (FakeRmcpPlusBmc bmc = new FakeRmcpPlusBmc(SUITES, USER, utf8(PASSWORD), null)) {
+			// 66447D2Dh: the four bytes differ, so a decoding in the wrong order gives another time
+			FakeSel sel = new FakeSel().time(SEL_RESET_TIME);
+			sel.install(bmc);
+			try (IpmiClient client = client(bmc).build()) {
+				assertEquals(Instant.ofEpochSecond(SEL_RESET_TIME), client.selTime().get(), "C1h: the SEL time is UTC");
+
+				sel.utcOffset(540);
+				assertEquals(Instant.ofEpochSecond(SEL_RESET_TIME - 9 * 3600), client.selTime().get(), "9 hours ahead");
+				sel.utcOffset(-300);
+				assertEquals(Instant.ofEpochSecond(SEL_RESET_TIME + 5 * 3600), client.selTime().get(), "5 hours behind");
+				sel.utcOffset(0x7ff);
+				assertEquals(Instant.ofEpochSecond(SEL_RESET_TIME), client.selTime().get(), "07FFh: unspecified");
+				sel.refuseUtcOffset(0xd5);
+				assertEquals(Instant.ofEpochSecond(SEL_RESET_TIME), client.selTime().get(), "D5h: UTC");
+
+				sel.refuseUtcOffset(0xd4);
+				IpmiCompletionCodeException refused = assertThrows(IpmiCompletionCodeException.class, client::selTime);
+				assertEquals(CompletionCode.InsufficientPrivilege, refused.completionCode(), "a refusal the caller can act on");
+
+				sel.refuseUtcOffset(0xc1);
+				sel.time(0x1000);
+				assertFalse(client.selTime().isPresent(), "seconds since the initialization of the BMC: no time of day");
+				sel.time(0x20000000L);
+				assertFalse(client.selTime().isPresent(), "20000000h is still relative");
+				sel.time(0xffffffffL);
+				assertFalse(client.selTime().isPresent(), "unspecified");
+				assertEquals(
+						8,
+						bmc.getCount(NETFN_STORAGE, FakeSel.GET_SEL_TIME),
+						"one per call, none replayed, and none after a refused offset: Get SEL Time is sent last");
+			}
+		}
+	}
+
+	@Test
+	@Timeout(30)
+	void theLastSelEntryIsACursor() throws Exception {
+		try (FakeRmcpPlusBmc bmc = new FakeRmcpPlusBmc(SUITES, USER, utf8(PASSWORD), null)) {
+			FakeSel sel = Fixtures.sel().utcOffset(540);
+			sel.install(bmc);
+			try (IpmiClient client = client(bmc).build()) {
+				SelEntryList log = client.sel().execute();
+				int entryReads = bmc.getCount(NETFN_STORAGE, GET_SEL_ENTRY);
+				SelEntry last = client.sel().last().get();
+				assertEquals(1, bmc.getCount(NETFN_STORAGE, GET_SEL_ENTRY) - entryReads, "one Get SEL Entry, of FFFFh");
+				assertEquals(log.get(5), last, "the last entry of execute()");
+				assertEquals(log.get(5).toString(), last.toString(), "dated as execute() dates it");
+				assertTrue(client.sel().since(last).execute().isEmpty(), "nothing after the last entry");
+
+				// The log is cleared and six other events are logged: the IDs 1 to 6 name other entries now
+				sel.clear();
+				for (int id = 1; id <= 6; id++) {
+					sel.add(
+							systemEvent(
+									id,
+									SEL_RESET_TIME + 1000 + id,
+									SensorType.Fan.getCode(),
+									FAN_SENSOR,
+									0x0a,
+									true,
+									0x01,
+									0xff,
+									0xff));
+				}
+				assertEquals(6, client.sel().since(last).execute().size(), "another entry under the same ID: the whole log");
+				SelEntry refilled = client.sel().last().get();
+				assertEquals(6, refilled.id());
+				assertFalse(refilled.equals(last), "same ID, another record");
+				assertEquals(Instant.ofEpochSecond(SEL_RESET_TIME + 1006 - 9 * 3600), refilled.timestamp().get(), "in UTC");
+
+				sel.clear();
+				assertFalse(client.sel().last().isPresent(), "an empty log: CBh");
+			}
+		}
+	}
+
+	@Test
+	@Timeout(30)
 	void anEmptySelABmcWithoutGetSelInfoAndACanceledReservation() throws Exception {
 		try (FakeRmcpPlusBmc bmc = new FakeRmcpPlusBmc(SUITES, USER, utf8(PASSWORD), null)) {
 			FakeSel sel = new FakeSel();

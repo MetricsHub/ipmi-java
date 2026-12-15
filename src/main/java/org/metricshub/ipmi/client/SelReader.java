@@ -22,16 +22,20 @@ package org.metricshub.ipmi.client;
  * ╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱
  */
 
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 import org.metricshub.ipmi.core.coding.commands.sel.GetSelEntry;
 import org.metricshub.ipmi.core.coding.commands.sel.GetSelEntryResponseData;
 import org.metricshub.ipmi.core.coding.commands.sel.GetSelInfo;
 import org.metricshub.ipmi.core.coding.commands.sel.GetSelInfoResponseData;
+import org.metricshub.ipmi.core.coding.commands.sel.GetSelTime;
 import org.metricshub.ipmi.core.coding.commands.sel.GetSelTimeUtcOffset;
 import org.metricshub.ipmi.core.coding.commands.sel.GetSelTimeUtcOffsetResponseData;
 import org.metricshub.ipmi.core.coding.commands.sel.ReserveSel;
@@ -131,6 +135,50 @@ final class SelReader {
 		return reader;
 	}
 
+	/**
+	 * Reads the time of the SEL device: Get SEL Time, put in UTC with Get SEL Time UTC Offset, as the timestamps of the
+	 * entries. Get SEL Time is sent last, so that the time is that of the return, whatever the session setup and the
+	 * offset took.
+	 *
+	 * @param exchange the session to read from
+	 * @return the time, empty when it is relative to the initialization of the SEL device or unspecified
+	 * @throws IpmiClientException when the BMC does not answer, refuses Get SEL Time, or refuses Get SEL Time UTC
+	 *         Offset with a code other than "not implemented"
+	 */
+	static Optional<Instant> time(Exchange exchange) {
+		int offset = new SelReader(exchange).utcOffset();
+		Date time = exchange.send(new GetSelTime()).getTime();
+		return SelEntry.absolute(time, offset);
+	}
+
+	/**
+	 * Reads the last entry of the log: Get SEL Time UTC Offset, then Get SEL Entry of record FFFFh.
+	 *
+	 * @param exchange the session to read from
+	 * @return the last entry, empty for an empty log
+	 * @throws IpmiClientException when the BMC does not answer, refuses the entry, or returns a malformed one
+	 */
+	static Optional<SelEntry> last(Exchange exchange) {
+		SelReader reader = new SelReader(exchange);
+		reader.utcOffsetMinutes = reader.utcOffset();
+		GetSelEntryResponseData reply = reader.entry(LAST_RECORD_ID);
+		if (reply == null) {
+			return Optional.empty();
+		}
+		SelEntry entry = new SelEntry(reply.getSelRecord(), reader.utcOffsetMinutes);
+		checkId(entry);
+		return Optional.of(entry);
+	}
+
+	/** Fails on an entry whose ID is a selector: since() could not find the entries after it. */
+	private static void checkId(SelEntry entry) {
+		if (entry.id() <= FIRST_RECORD_ID || entry.id() >= LAST_RECORD_ID) {
+			// 0000h and FFFFh are selectors, not the IDs of entries (IPMI 2.0 section 31.5 and table 32-1)
+			throw new IpmiClientException(
+					String.format("The System Event Log answered an entry whose record ID is %04Xh", entry.id()));
+		}
+	}
+
 	/** Starts the walk again, whole, with the Get SEL Info read after the first walk as the baseline. */
 	private void restart() {
 		before = after;
@@ -212,11 +260,7 @@ final class SelReader {
 			return null;
 		}
 		SelEntry entry = new SelEntry(reply.getSelRecord(), utcOffsetMinutes);
-		if (entry.id() <= FIRST_RECORD_ID || entry.id() >= LAST_RECORD_ID) {
-			// 0000h and FFFFh are selectors, not the IDs of entries (IPMI 2.0 section 31.5 and table 32-1)
-			throw new IpmiClientException(
-					String.format("The System Event Log answered an entry whose record ID is %04Xh", entry.id()));
-		}
+		checkId(entry);
 		if (next != FIRST_RECORD_ID && entry.id() != next) {
 			// A malformed reply: following it would skip the entry asked for
 			throw new IpmiClientException(

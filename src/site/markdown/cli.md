@@ -1,4 +1,4 @@
-keywords: cli, command line, ipmicli, standalone, jar, probe, info, device id, mc info, chassis, power, power on, power off, power cycle, reset, identify, sensors, fru, sel, system event log, sol, serial over lan, raw, dcmi, json, exit codes, ipmitool
+keywords: cli, command line, ipmicli, standalone, jar, probe, info, device id, mc info, chassis, power, power on, power off, power cycle, reset, identify, sensors, fru, sel, sel time, bmc clock, system event log, sol, serial over lan, raw, dcmi, json, exit codes, ipmitool
 description: Manual of the ipmicli command-line client of the IPMI Java Client — subcommands, connection options, passwords and BMC key, text and JSON output, the System Event Log, the interactive Serial over LAN console, raw requests, exit codes, and the ipmitool equivalents.
 
 # Command-Line Client
@@ -54,6 +54,7 @@ ipmicli --help | --version
   sensors [--type <type>,...] [--name <glob>,...] [--long] [--json]
   fru [<id>...] [--json]
   sel [--since <id>] [--json]
+  sel time [--json]
   sol [--escape <char> | --no-escape]
   raw <netfn> <command> [<data byte>...] [--json]
 ```
@@ -75,7 +76,7 @@ the build.
 | `identify`, `identify <seconds>`, `identify force`, `identify off` | `chassisIdentify()`, `chassisIdentifyForever()` | `identify` blinks the identify LED of the chassis for 15 seconds, `identify <seconds>` for 1 to 255 seconds, `identify force` until it is turned off (not every BMC supports `force`); `identify off` turns it off. Prints nothing. |
 | `sensors` | `sensors()` | One line per sensor with its reading, unit and status. `--type` and `--name` select the sensors **before** they are read (fewer round trips on a slow BMC); `--long` adds the sensor number, the entity, the six thresholds and the problem of a sensor without reading. |
 | `fru` | `frus()` | The FRU inventory, one block per FRU with the fields of its chassis, board and product areas, or the SPD data of a memory module, or the Processor Information ROM of a processor; `<id>...` reads only these FRU IDs. |
-| `sel` | `sel()` | The System Event Log, one line per entry with its time, the sensor that reported it, the event and its direction; `--since <id>` reads only the entries after the given record ID. |
+| `sel` | `sel()` | The System Event Log, one line per entry with its time, the sensor that reported it, the event and its direction; `--since <id>` reads only the entries after the given record ID. `sel time` prints the clock of the BMC and its offset from the local clock. |
 | `sol` | `sol().open()` | An interactive [Serial over LAN console](#interactive-sol-console) on the serial port of the server. |
 | `raw` | `raw(netFn, command).data(...).execute()` | Sends any request, like `ipmitool raw`: the network function, the command and the data bytes in hexadecimal, `0x` optional (`06`, `0x06` and `6` are the same byte). Prints the response data in hexadecimal, 16 bytes per line. Extension and OEM network functions are accepted (`raw 0x2c 0x01 0xdc 0x01`, Get DCMI Capabilities Info). |
 
@@ -132,7 +133,7 @@ with read-only accounts unless given `-L USER`):
 
 | Subcommands | Default `-L` |
 | --- | --- |
-| `info`, `chassis`, `power status`, `sensors`, `fru`, `sel` | `user` |
+| `info`, `chassis`, `power status`, `sensors`, `fru`, `sel`, `sel time` | `user` |
 | `power on`, `off`, `cycle`, `reset`, `soft`, `diag`, `identify` | `operator` |
 | `sol`, `raw` | `administrator` |
 
@@ -561,6 +562,35 @@ low byte of `generatorId` and `ownerId`, and bits 1:0 of its high byte and `owne
 [`SelEntry.isFrom(Sensor)`](system-event-log.html#the-selentry-object) does in code, like
 `ipmitool sel elist`.
 
+### `sel time`
+
+```shell-session
+$ ipmicli -h bmc.example.com -u monitor -pf pw.txt sel time
+BMC time                    2026-12-15T00:50:38Z
+Local time                  2026-12-14T23:50:37Z
+Offset                      +3601 s (BMC ahead)
+```
+
+The clock of the BMC, the one that dates the entries of `sel`, read with Get SEL Time
+([`selTime()`](system-event-log.html#timestamps)) and put in UTC as the times of `sel` are; the
+local time when the reply arrived (Get SEL Time is sent last, after the login and Get SEL Time
+UTC Offset, so that neither shifts the comparison); and the offset of the BMC clock from the local
+one, in whole seconds, counting the half second the BMC loses on average by truncating its clock. The BMC above, a Dell iDRAC, keeps its clock on the local time of its time zone
+setting (CET) without reporting it with Get SEL Time UTC Offset: the times `sel` prints for it are
+an hour ahead too. An offset of a few seconds is the drift of the BMC clock (or of the local one).
+
+A BMC whose clock was never set counts the seconds since its initialization (up to `20000000h`,
+IPMI 2.0 section 37.1), and its events are `pre-init` in `sel`: `BMC time` is then `not set`, the
+`Offset` line is left out, and the exit code is still 0.
+
+`--json` prints one object: `time` and `offsetSeconds`, both absent when the clock is not set,
+and `localTime`:
+
+```shell-session
+$ ipmicli -h bmc.example.com -u monitor -pf pw.txt sel time --json
+{"time":"2026-12-14T23:50:37Z","localTime":"2026-12-14T23:50:35Z","offsetSeconds":2}
+```
+
 ### `raw`
 
 ```shell-session
@@ -761,6 +791,7 @@ ipmicli -h bmc.example.com -u admin -pf pw.txt raw 0x2c 0x01 0xdc 0x01
 | `ipmitool -I lanplus ... fru print` | `ipmicli ... fru` |
 | `ipmitool -I lanplus ... fru print 17` | `ipmicli ... fru 17` |
 | `ipmitool -I lanplus ... sel list` or `sel elist` | `ipmicli ... sel` (the sensor numbers, not the names) |
+| `ipmitool -I lanplus ... sel time get` | `ipmicli ... sel time` (in UTC, with the offset from the local clock) |
 | `ipmitool -I lanplus ... sel info` | `ipmicli ... raw 0x0a 0x40` (the response data of Get SEL Info, not decoded) |
 | `ipmitool -I lanplus ... sol activate` | `ipmicli ... sol` |
 | `ipmitool -I lanplus ... sol deactivate` | None: `sol` itself deactivates a console left active by a session the BMC no longer has, and never the console of a live session |
